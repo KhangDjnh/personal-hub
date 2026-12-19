@@ -5,6 +5,7 @@ AUTH_USERNAME=admin
 AUTH_PEPPER=thay_bang_chuoi_ngau_nhien_64_ky_tu_hex
 AUTH_PASSWORD_HASH=pbkdf2$50000$<salt_hex>$<hash_hex>
 JWT_SECRET=thay_bang_chuoi_ngau_nhien_64_ky_tu_hex
+VAULT_ENCRYPTION_KEY=thay_bang_chuoi_ngau_nhien_64_ky_tu_hex
 
 # 2. Thông tin Google Drive OAuth2 (lấy refresh token bằng lệnh: npm run get-google-token)
 GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com

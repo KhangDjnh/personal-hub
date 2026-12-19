@@ -6,7 +6,11 @@ import type {
   QuotaInfo,
   SortDirection,
   SortField,
+  TextFileContentResponse,
   UploadSessionResponse,
+  VaultEntry,
+  VaultEntryInput,
+  VaultResponse,
 } from '../../shared/types.ts';
 
 const CHUNK_SIZE = 16 * 1024 * 1024; // 16 MiB (strict multiple of 256 KiB required by Google Drive)
@@ -97,6 +101,52 @@ export async function renameFile(fileId: string, name: string): Promise<FileItem
 
 export async function deleteFile(fileId: string): Promise<void> {
   await requestJson(`/api/files/${encodeURIComponent(fileId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getTextContent(fileId: string): Promise<TextFileContentResponse> {
+  return requestJson(`/api/files/${encodeURIComponent(fileId)}/content`);
+}
+
+export async function updateTextContent(fileId: string, content: string): Promise<FileItem> {
+  return requestJson(`/api/files/${encodeURIComponent(fileId)}/content`, {
+    method: 'PUT',
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function createTextFile(
+  name: string,
+  content: string,
+  parentId?: string
+): Promise<FileItem> {
+  return requestJson('/api/files/text', {
+    method: 'POST',
+    body: JSON.stringify({ name, content, parentId }),
+  });
+}
+
+export async function listVaultEntries(): Promise<VaultResponse> {
+  return requestJson('/api/vault');
+}
+
+export async function createVaultEntry(input: VaultEntryInput): Promise<VaultEntry> {
+  return requestJson('/api/vault', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateVaultEntry(id: string, input: VaultEntryInput): Promise<VaultEntry> {
+  return requestJson(`/api/vault/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteVaultEntry(id: string): Promise<void> {
+  await requestJson(`/api/vault/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
 }

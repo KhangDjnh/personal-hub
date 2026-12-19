@@ -69,6 +69,9 @@ async function main() {
     const jwtSecret = !isPlaceholder(existingVars.JWT_SECRET)
       ? existingVars.JWT_SECRET
       : randomHex(32);
+    const vaultKey = !isPlaceholder(existingVars.VAULT_ENCRYPTION_KEY)
+      ? existingVars.VAULT_ENCRYPTION_KEY
+      : randomHex(32);
     const passwordHash = await hashPassword(password, pepper);
 
     const varsPath = upsertDevVars({
@@ -76,6 +79,7 @@ async function main() {
       AUTH_PEPPER: pepper,
       AUTH_PASSWORD_HASH: passwordHash,
       JWT_SECRET: jwtSecret,
+      VAULT_ENCRYPTION_KEY: vaultKey,
     });
 
     console.log(`\nĐã tự động lưu thông tin đăng nhập vào: ${varsPath}`);
@@ -84,7 +88,8 @@ async function main() {
     console.log(`AUTH_USERNAME=${username}`);
     console.log(`AUTH_PEPPER=${pepper}`);
     console.log(`AUTH_PASSWORD_HASH=${passwordHash}`);
-    console.log(`JWT_SECRET=${jwtSecret}\n`);
+    console.log(`JWT_SECRET=${jwtSecret}`);
+    console.log(`VAULT_ENCRYPTION_KEY=${vaultKey}\n`);
   } finally {
     rl.close();
   }

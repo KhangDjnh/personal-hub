@@ -22,6 +22,7 @@ import {
   formatDate,
   getFileTypeMeta,
   getPreviewKind,
+  isEditableTextFile,
   splitFilename,
   type FileVisualTone,
 } from '../utils/format.ts';
@@ -243,8 +244,9 @@ export function FileTable({
                   <tbody>
                     {regularFiles.map((item) => {
                       const meta = getFileTypeMeta(item);
+                      const editableText = isEditableTextFile(item);
                       const previewKind = getPreviewKind(item.mimeType, item.name);
-                      const previewable = previewKind !== null;
+                      const previewable = editableText || previewKind !== null;
 
                       return (
                         <tr key={item.id}>
@@ -269,6 +271,9 @@ export function FileTable({
                                 )}
                                 <div className="file-row-sub">
                                   <span className={`ext-pill tone-${meta.tone}`}>{meta.badge}</span>
+                                  {editableText && (
+                                    <span className="editable-hint">Xem & sửa trực tuyến</span>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -292,8 +297,12 @@ export function FileTable({
                                 <button
                                   type="button"
                                   className="icon-action"
-                                  aria-label={`Xem trước ${item.name}`}
-                                  title="Xem trước"
+                                  aria-label={
+                                    editableText
+                                      ? `Xem & chỉnh sửa ${item.name}`
+                                      : `Xem trước ${item.name}`
+                                  }
+                                  title={editableText ? 'Xem & chỉnh sửa' : 'Xem trước'}
                                   onClick={() => onPreview(item)}
                                 >
                                   <Eye size={15} aria-hidden="true" />

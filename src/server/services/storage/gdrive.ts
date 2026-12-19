@@ -5,6 +5,7 @@ import type {
   QuotaInfo,
   SortDirection,
   SortField,
+  TextFileContentResponse,
   UploadSessionResponse,
 } from '../../../shared/types.ts';
 import type { Env } from '../../types.ts';
@@ -22,6 +23,8 @@ const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const KV_TOKEN_KEY = 'gdrive:access_token';
 const MAX_TREE_DEPTH = 16;
+const MAX_TEXT_EDIT_BYTES = 2 * 1024 * 1024; // 2 MiB
+export const VAULT_FILE_NAME = '.hub-vault.enc.json';
 
 interface DriveRawFile {
   id: string;
@@ -69,6 +72,9 @@ function sanitizeFileName(name: string): string {
   if (cleaned.length > 255) {
     throw new StorageError(400, 'Tên file hoặc thư mục vượt quá 255 ký tự.');
   }
+  if (cleaned.toLowerCase() === VAULT_FILE_NAME) {
+    throw new StorageError(400, 'Tên file này được dành riêng cho hệ thống kho mật khẩu.');
+  }
   return cleaned;
 }
 
@@ -104,6 +110,33 @@ function buildOrderBy(sort: SortField = 'modifiedTime', order: SortDirection = '
   return `folder,${field} ${dir}`;
 }
 
+function buildMultipartBody(
+  metadata: Record<string, unknown>,
+  content: string,
+  contentType: string
+): { body: string; boundary: string } {
+  const boundary = `hub_boundary_${crypto.randomUUID().replace(/-/g, '')}`;
+  const body =
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${JSON.stringify(metadata)}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Type: ${contentType}\r\n\r\n` +
+    `${content}\r\n` +
+    `--${boundary}--`;
+  return { body, boundary };
+}
+
+function isEditableTextItem(item: DriveRawFile): boolean {
+  if (item.mimeType === FOLDER_MIME) return false;
+  if (item.mimeType.startsWith('application/vnd.google-apps.')) return false;
+  return (
+    /\.(txt|md|markdown)$/i.test(item.name) ||
+    item.mimeType === 'text/plain' ||
+    item.mimeType === 'text/markdown'
+  );
+}
+
 export class GoogleDriveProvider implements StorageProvider {
   private readonly env: Env;
   private readonly rootFolderId: string;
@@ -117,6 +150,15 @@ export class GoogleDriveProvider implements StorageProvider {
     }
     this.env = env;
     this.rootFolderId = assertValidDriveId(env.GDRIVE_ROOT_FOLDER_ID);
+  }
+
+  private assertNotVaultItem(item: DriveRawFile): void {
+    if (
+      item.name.toLowerCase() === VAULT_FILE_NAME &&
+      item.parents?.includes(this.rootFolderId)
+    ) {
+      throw new StorageError(403, 'Không thể truy cập trực tiếp tệp hệ thống kho mật khẩu.');
+    }
   }
 
   private async getAccessToken(forceRefresh = false): Promise<string> {
@@ -276,7 +318,7 @@ export class GoogleDriveProvider implements StorageProvider {
       throw new StorageError(400, 'ID được chọn không phải là thư mục.');
     }
 
-    let query = `'${escapeDriveQuery(targetFolderId)}' in parents and trashed = false`;
+    let query = `'${escapeDriveQuery(targetFolderId)}' in parents and trashed = false and name != '${VAULT_FILE_NAME}'`;
     const search = options.query?.trim();
     if (search) {
       query += ` and name contains '${escapeDriveQuery(search)}'`;
@@ -305,10 +347,14 @@ export class GoogleDriveProvider implements StorageProvider {
       nextPageToken?: string;
     };
 
+    const filtered = (data.files ?? []).filter(
+      (f) => f.name.toLowerCase() !== VAULT_FILE_NAME
+    );
+
     return {
       folderId: targetFolderId,
       breadcrumbs,
-      files: (data.files ?? []).map(mapDriveFile),
+      files: filtered.map(mapDriveFile),
       nextPageToken: data.nextPageToken ?? null,
     };
   }
@@ -411,6 +457,7 @@ export class GoogleDriveProvider implements StorageProvider {
 
   async downloadFile(fileId: string, options: DownloadFileOptions): Promise<Response> {
     const { item } = await this.resolveWithinRoot(fileId);
+    this.assertNotVaultItem(item);
     if (item.mimeType === FOLDER_MIME) {
       throw new StorageError(400, 'Không thể tải trực tiếp thư mục. Hãy mở thư mục để tải từng file.');
     }
@@ -483,13 +530,121 @@ export class GoogleDriveProvider implements StorageProvider {
     });
   }
 
+  async getTextContent(fileId: string): Promise<TextFileContentResponse> {
+    const { item } = await this.resolveWithinRoot(fileId);
+    this.assertNotVaultItem(item);
+
+    if (!isEditableTextItem(item)) {
+      throw new StorageError(400, 'Chỉ hỗ trợ xem và chỉnh sửa trực tuyến với tệp .txt hoặc .md.');
+    }
+
+    const byteSize = item.size !== undefined ? Number(item.size) : 0;
+    if (byteSize > MAX_TEXT_EDIT_BYTES) {
+      throw new StorageError(413, 'Tệp văn bản vượt quá giới hạn 2 MB để chỉnh sửa trực tuyến.');
+    }
+
+    const upstream = await this.driveFetch(
+      `${DRIVE_API_BASE}/files/${item.id}?alt=media&supportsAllDrives=true`
+    );
+    if (!upstream.ok) {
+      throw new StorageError(502, `Không thể đọc nội dung tệp từ Google Drive (${upstream.status}).`);
+    }
+
+    const content = await upstream.text();
+    return {
+      file: mapDriveFile(item),
+      content,
+    };
+  }
+
+  async updateTextContent(fileId: string, content: string): Promise<FileItem> {
+    const { item } = await this.resolveWithinRoot(fileId);
+    this.assertNotVaultItem(item);
+
+    if (!isEditableTextItem(item)) {
+      throw new StorageError(400, 'Chỉ hỗ trợ chỉnh sửa trực tuyến với tệp .txt hoặc .md.');
+    }
+
+    const byteLength = new TextEncoder().encode(content).byteLength;
+    if (byteLength > MAX_TEXT_EDIT_BYTES) {
+      throw new StorageError(413, 'Nội dung vượt quá giới hạn 2 MB.');
+    }
+
+    const contentType = /\.md$/i.test(item.name)
+      ? 'text/markdown; charset=UTF-8'
+      : 'text/plain; charset=UTF-8';
+
+    const res = await this.driveFetch(
+      `${DRIVE_UPLOAD_BASE}/files/${item.id}?uploadType=media&fields=id,name,mimeType,size,modifiedTime,parents&supportsAllDrives=true`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': contentType },
+        body: content,
+      }
+    );
+
+    if (!res.ok) {
+      throw new StorageError(502, `Không thể lưu nội dung lên Google Drive (${res.status}).`);
+    }
+
+    return mapDriveFile((await res.json()) as DriveRawFile);
+  }
+
+  async createTextFile(name: string, content: string, parentId?: string): Promise<FileItem> {
+    const targetParentId = parentId ? assertValidDriveId(parentId) : this.rootFolderId;
+    const { item } = await this.resolveWithinRoot(targetParentId);
+    if (item.mimeType !== FOLDER_MIME) {
+      throw new StorageError(400, 'Thư mục đích không hợp lệ.');
+    }
+
+    const cleanName = sanitizeFileName(name);
+    if (!/\.(txt|md)$/i.test(cleanName)) {
+      throw new StorageError(400, 'Tên tệp mới phải kết thúc bằng .md hoặc .txt.');
+    }
+
+    const byteLength = new TextEncoder().encode(content).byteLength;
+    if (byteLength > MAX_TEXT_EDIT_BYTES) {
+      throw new StorageError(413, 'Nội dung vượt quá giới hạn 2 MB.');
+    }
+
+    const isMd = /\.md$/i.test(cleanName);
+    const mimeType = isMd ? 'text/markdown' : 'text/plain';
+    const { body, boundary } = buildMultipartBody(
+      {
+        name: cleanName,
+        mimeType,
+        parents: [targetParentId],
+      },
+      content,
+      `${mimeType}; charset=UTF-8`
+    );
+
+    const res = await this.driveFetch(
+      `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,parents&supportsAllDrives=true`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body,
+      }
+    );
+
+    if (!res.ok) {
+      throw new StorageError(502, `Không thể tạo tệp mới trên Google Drive (${res.status}).`);
+    }
+
+    return mapDriveFile((await res.json()) as DriveRawFile);
+  }
+
   async renameFile(fileId: string, newName: string): Promise<FileItem> {
     const safeId = assertValidDriveId(fileId);
     if (safeId === this.rootFolderId) {
       throw new StorageError(403, 'Không thể đổi tên thư mục gốc của Hub.');
     }
 
-    await this.resolveWithinRoot(safeId);
+    const { item } = await this.resolveWithinRoot(safeId);
+    this.assertNotVaultItem(item);
     const cleanName = sanitizeFileName(newName);
 
     const res = await this.driveFetch(
@@ -514,7 +669,8 @@ export class GoogleDriveProvider implements StorageProvider {
       throw new StorageError(403, 'Không thể xóa thư mục gốc của Hub.');
     }
 
-    await this.resolveWithinRoot(safeId);
+    const { item } = await this.resolveWithinRoot(safeId);
+    this.assertNotVaultItem(item);
 
     // Move to Trash instead of permanent deletion so accidental deletes can be recovered in Drive.
     const res = await this.driveFetch(
@@ -528,6 +684,83 @@ export class GoogleDriveProvider implements StorageProvider {
 
     if (!res.ok) {
       throw new StorageError(502, `Không thể xóa mục đã chọn (${res.status}).`);
+    }
+  }
+
+  private async findVaultFileId(): Promise<string | null> {
+    const query = `'${escapeDriveQuery(this.rootFolderId)}' in parents and name = '${VAULT_FILE_NAME}' and trashed = false`;
+    const params = new URLSearchParams({
+      q: query,
+      fields: 'files(id,name)',
+      pageSize: '1',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true',
+    });
+
+    const res = await this.driveFetch(`${DRIVE_API_BASE}/files?${params.toString()}`);
+    if (!res.ok) {
+      throw new StorageError(502, `Không thể truy vấn kho mật khẩu trên Google Drive (${res.status}).`);
+    }
+
+    const data = (await res.json()) as { files?: Array<{ id: string }> };
+    return data.files?.[0]?.id ?? null;
+  }
+
+  async readVaultFile(): Promise<string | null> {
+    const vaultFileId = await this.findVaultFileId();
+    if (!vaultFileId) return null;
+
+    const res = await this.driveFetch(
+      `${DRIVE_API_BASE}/files/${vaultFileId}?alt=media&supportsAllDrives=true`
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new StorageError(502, `Không thể đọc kho mật khẩu từ Google Drive (${res.status}).`);
+    }
+    return await res.text();
+  }
+
+  async writeVaultFile(encryptedPayload: string): Promise<void> {
+    const existingId = await this.findVaultFileId();
+
+    if (existingId) {
+      const res = await this.driveFetch(
+        `${DRIVE_UPLOAD_BASE}/files/${existingId}?uploadType=media&supportsAllDrives=true`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+          body: encryptedPayload,
+        }
+      );
+      if (!res.ok) {
+        throw new StorageError(502, `Không thể cập nhật kho mật khẩu (${res.status}).`);
+      }
+      return;
+    }
+
+    const { body, boundary } = buildMultipartBody(
+      {
+        name: VAULT_FILE_NAME,
+        mimeType: 'application/json',
+        parents: [this.rootFolderId],
+      },
+      encryptedPayload,
+      'application/json; charset=UTF-8'
+    );
+
+    const res = await this.driveFetch(
+      `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&supportsAllDrives=true`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body,
+      }
+    );
+
+    if (!res.ok) {
+      throw new StorageError(502, `Không thể khởi tạo kho mật khẩu trên Google Drive (${res.status}).`);
     }
   }
 }

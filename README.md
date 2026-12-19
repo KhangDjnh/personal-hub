@@ -6,7 +6,8 @@ Web Hub cá nhân lưu trữ file trực tiếp vào thư mục Google Drive (`1
 - **Xác thực bắt buộc:** Toàn bộ API `/api/files/*` bị khóa cho đến khi đăng nhập thành công (`HttpOnly; SameSite=Lax` JWT cookie). Có chống dò mật khẩu (khóa 15 phút sau 5 lần nhập sai theo IP).
 - **Upload file lớn trực tiếp lên Google Drive:** Trình duyệt đẩy file thẳng lên Google Drive qua Resumable Upload Session URI (chia chunk 16 MiB), vượt qua giới hạn body của serverless và hiển thị tiến trình `%` chính xác.
 - **Download streaming & bảo vệ thư mục gốc:** Server stream file trực tiếp từ Google Drive về trình duyệt và luôn kiểm tra file phải nằm bên trong thư mục gốc của Hub.
-- **Quản lý tiện lợi:** Duyệt & tạo thư mục con, tìm kiếm theo tên, sắp xếp, đổi tên, xóa vào thùng rác, xem trước ảnh/PDF/audio/video/text, hỗ trợ giao diện Sáng/Tối.
+- **Quản lý tiện lợi:** Duyệt & tạo thư mục con, tìm kiếm theo tên, sắp xếp, đổi tên, xóa vào thùng rác, xem trước ảnh/PDF/audio/video, xem & chỉnh sửa trực tuyến file `.md` / `.txt` (có Split View Markdown), hỗ trợ chế độ Danh sách / Lưới và giao diện Sáng/Tối.
+- **Quản lý mật khẩu mã hóa:** Lưu URL/ứng dụng, tên tài khoản, username, password, secret key (tự sinh mã 2FA OTP 6 số cho Base32 TOTP) được mã hóa AES-256-GCM trong tệp ẩn trên Google Drive.
 
 ---
 
@@ -65,6 +66,7 @@ Mở `http://localhost:5173`, đăng nhập bằng tài khoản vừa tạo ở 
    npx wrangler secret put AUTH_PEPPER
    npx wrangler secret put AUTH_PASSWORD_HASH
    npx wrangler secret put JWT_SECRET
+   npx wrangler secret put VAULT_ENCRYPTION_KEY
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    npx wrangler secret put GOOGLE_REFRESH_TOKEN

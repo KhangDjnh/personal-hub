@@ -23,6 +23,16 @@ export function formatDate(iso: string): string {
 
 export type PreviewKind = 'image' | 'pdf' | 'video' | 'audio' | 'text' | null;
 
+export function isEditableTextFile(item: Pick<FileItem, 'isFolder' | 'mimeType' | 'name'>): boolean {
+  if (item.isFolder) return false;
+  if (item.mimeType.startsWith('application/vnd.google-apps.')) return false;
+  return (
+    /\.(txt|md|markdown)$/i.test(item.name) ||
+    item.mimeType === 'text/plain' ||
+    item.mimeType === 'text/markdown'
+  );
+}
+
 export function getPreviewKind(mimeType: string, name: string): PreviewKind {
   if (mimeType.startsWith('image/') && mimeType !== 'image/svg+xml') return 'image';
   if (

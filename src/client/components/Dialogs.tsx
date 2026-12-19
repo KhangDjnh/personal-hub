@@ -332,3 +332,109 @@ export function PreviewDialog({ item, onClose }: PreviewDialogProps) {
     </ModalDialog>
   );
 }
+
+interface CreateTextFileDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (fileName: string) => Promise<void>;
+}
+
+export function CreateTextFileDialog({ open, onClose, onCreate }: CreateTextFileDialogProps) {
+  const inputId = useId();
+  const [baseName, setBaseName] = useState('');
+  const [ext, setExt] = useState<'.md' | '.txt'>('.md');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setBaseName('');
+      setExt('.md');
+      setBusy(false);
+      setError(null);
+    }
+  }, [open]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = baseName.trim();
+    if (!trimmed) {
+      setError('Vui lòng nhập tên tệp.');
+      return;
+    }
+
+    const finalName = /\.(md|txt)$/i.test(trimmed) ? trimmed : `${trimmed}${ext}`;
+    setBusy(true);
+    setError(null);
+    try {
+      await onCreate(finalName);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tạo tệp mới.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalDialog open={open} onClose={onClose} title="Tạo tệp ghi chú mới">
+      <form onSubmit={handleSubmit}>
+        <div className="field">
+          <label htmlFor={inputId}>Tên tệp</label>
+          <input
+            id={inputId}
+            type="text"
+            className="input-control"
+            value={baseName}
+            autoFocus
+            required
+            placeholder="Ví dụ: ghi-chu-du-an"
+            onChange={(e) => setBaseName(e.target.value)}
+          />
+          {error && <small style={{ color: 'var(--danger)' }}>{error}</small>}
+        </div>
+
+        <fieldset className="ext-fieldset">
+          <legend>Định dạng tệp</legend>
+          <div className="ext-radio-row">
+            <label className={`ext-radio-card${ext === '.md' ? ' is-selected' : ''}`}>
+              <input
+                type="radio"
+                name="new-file-ext"
+                value=".md"
+                checked={ext === '.md'}
+                onChange={() => setExt('.md')}
+              />
+              <span>
+                <strong>Markdown (.md)</strong>
+                <small>Hỗ trợ tiêu đề, bảng, checklist, code</small>
+              </span>
+            </label>
+            <label className={`ext-radio-card${ext === '.txt' ? ' is-selected' : ''}`}>
+              <input
+                type="radio"
+                name="new-file-ext"
+                value=".txt"
+                checked={ext === '.txt'}
+                onChange={() => setExt('.txt')}
+              />
+              <span>
+                <strong>Văn bản thuần (.txt)</strong>
+                <small>Ghi chú đơn giản, nhẹ</small>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+            Hủy
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Đang tạo...' : 'Tạo & mở soạn thảo'}
+          </button>
+        </div>
+      </form>
+    </ModalDialog>
+  );
+}

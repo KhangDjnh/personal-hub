@@ -15,7 +15,7 @@ function createStorage(env: Env): StorageProvider {
 
 function handleStorageError(c: Context<{ Bindings: Env; Variables: AppVariables }>, error: unknown) {
   if (error instanceof StorageError) {
-    return c.json({ error: error.message }, error.status as 400 | 401 | 403 | 404 | 500 | 502);
+    return c.json({ error: error.message }, error.status as 400 | 401 | 403 | 404 | 413 | 500 | 502);
   }
   console.error('Unexpected storage error:', error);
   return c.json({ error: 'Đã xảy ra lỗi khi xử lý yêu cầu với kho lưu trữ.' }, 500);
@@ -71,6 +71,25 @@ fileRoutes.post('/folders', async (c) => {
   }
 });
 
+fileRoutes.post('/text', async (c) => {
+  try {
+    const body = (await c.req.json()) as {
+      name?: unknown;
+      content?: unknown;
+      parentId?: unknown;
+    };
+    if (typeof body.name !== 'string' || !body.name.trim()) {
+      return c.json({ error: 'Vui lòng nhập tên tệp (.md hoặc .txt).' }, 400);
+    }
+    const content = typeof body.content === 'string' ? body.content : '';
+    const parentId = typeof body.parentId === 'string' ? body.parentId : undefined;
+    const file = await createStorage(c.env).createTextFile(body.name, content, parentId);
+    return c.json(file, 201);
+  } catch (err) {
+    return handleStorageError(c, err);
+  }
+});
+
 fileRoutes.post('/upload-session', async (c) => {
   try {
     const body = (await c.req.json()) as {
@@ -100,6 +119,31 @@ fileRoutes.post('/upload-session', async (c) => {
       origin: requestOrigin,
     });
     return c.json(session, 201);
+  } catch (err) {
+    return handleStorageError(c, err);
+  }
+});
+
+fileRoutes.get('/:id/content', async (c) => {
+  try {
+    const fileId = c.req.param('id');
+    const result = await createStorage(c.env).getTextContent(fileId);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(result);
+  } catch (err) {
+    return handleStorageError(c, err);
+  }
+});
+
+fileRoutes.put('/:id/content', async (c) => {
+  try {
+    const fileId = c.req.param('id');
+    const body = (await c.req.json()) as { content?: unknown };
+    if (typeof body.content !== 'string') {
+      return c.json({ error: 'Nội dung tệp không hợp lệ.' }, 400);
+    }
+    const updated = await createStorage(c.env).updateTextContent(fileId, body.content);
+    return c.json(updated);
   } catch (err) {
     return handleStorageError(c, err);
   }

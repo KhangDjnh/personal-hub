@@ -1764,7 +1764,7 @@ dialog::backdrop {
   }
 
   .sidebar-primary-actions {
-    flex-direction: row;
+    flex-direction: column;
   }
 
   .sidebar-section-label,
@@ -1824,5 +1824,819 @@ dialog::backdrop {
   .toolbar-controls search {
     flex: 1;
     min-width: 160px;
+  }
+}
+
+/* ==================== Workspace Switcher ==================== */
+.workspace-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.workspace-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.45rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.workspace-nav-btn:hover {
+  color: var(--text-primary);
+}
+
+.workspace-nav-btn.is-active {
+  background: var(--bg-surface);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+}
+
+.sidebar-secondary-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.sidebar-secondary-pair .btn {
+  padding: 0.4rem 0.45rem;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.vault-sidebar-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.editable-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* ==================== Copy Button & Live Feedback ==================== */
+.copy-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.icon-action.is-compact {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  width: 28px;
+  height: 28px;
+}
+
+.copy-btn[data-copied] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.copy-btn[data-failed] {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.copy-tip {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-end: 0;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  z-index: 20;
+}
+
+.copy-tip.is-visible {
+  opacity: 1;
+}
+
+.copy-tip.is-failed {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+/* ==================== Password Vault ==================== */
+.dialog-vault {
+  width: min(94vw, 560px);
+}
+
+.vault-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 0.85rem;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mono-input,
+.mono-text {
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+}
+
+.pass-gen-panel {
+  margin-block-start: 0.5rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pass-gen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.84rem;
+}
+
+.pass-gen-row input[type='range'] {
+  flex: 1;
+  max-width: 220px;
+}
+
+.pass-gen-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  font-size: 0.82rem;
+}
+
+.pass-gen-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.btn-sm {
+  min-height: 34px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.totp-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--success);
+  font-size: 0.8rem;
+  margin-block-start: 0.15rem;
+}
+
+table.vault-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  --vlabel-2: 'Tài khoản';
+  --vlabel-3: 'Username';
+  --vlabel-4: 'Password';
+  --vlabel-5: 'Secret key';
+  --vlabel-6: 'Thao tác';
+}
+
+.vault-table col.vcol-app {
+  width: 20%;
+}
+.vault-table col.vcol-account {
+  width: 15%;
+}
+.vault-table col.vcol-user {
+  width: 19%;
+}
+.vault-table col.vcol-pass {
+  width: 19%;
+}
+.vault-table col.vcol-secret {
+  width: 19%;
+}
+.vault-table col.vcol-actions {
+  width: 84px;
+}
+
+.vault-table thead {
+  background: var(--bg-page);
+}
+
+.vault-table thead th {
+  text-align: start;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-block-end: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.vault-table th.is-actions,
+.vault-table td.is-actions {
+  text-align: end;
+}
+
+.vault-table tbody th,
+.vault-table tbody td {
+  padding: 0.8rem 0.9rem;
+  border-block-end: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.vault-table tbody tr:last-child th,
+.vault-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.vault-table tbody tr:hover {
+  background: var(--bg-page);
+}
+
+.vault-app-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.vault-app-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.vault-app-name {
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-url-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.74rem;
+  color: var(--accent);
+  text-decoration: none;
+  width: fit-content;
+}
+
+.vault-url-link:hover {
+  text-decoration: underline;
+}
+
+.vault-cell-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.84rem;
+  min-width: 0;
+}
+
+.vault-inline-secret {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.vault-secret-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.totp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  padding: 0.2rem 0.35rem 0.2rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.totp-code {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.totp-timer {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.totp-timer.is-low {
+  color: var(--danger);
+}
+
+@container (width < 820px) {
+  .vault-table,
+  .vault-table thead,
+  .vault-table tbody,
+  .vault-table tr,
+  .vault-table th,
+  .vault-table td {
+    display: block;
+  }
+
+  .vault-table colgroup,
+  .vault-table thead {
+    display: none;
+  }
+
+  .vault-table tbody tr {
+    margin: 0 0 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+
+  .vault-table tbody th {
+    background: var(--bg-page);
+    border-top-left-radius: var(--radius-md);
+    border-top-right-radius: var(--radius-md);
+  }
+
+  .vault-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.9rem;
+  }
+
+  .vault-table tbody td:last-child {
+    border-block-end: 0;
+  }
+
+  .vault-table tbody td:nth-child(2)::before {
+    content: var(--vlabel-2);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    flex-shrink: 0;
+  }
+  .vault-table tbody td:nth-child(3)::before {
+    content: var(--vlabel-3);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    flex-shrink: 0;
+  }
+  .vault-table tbody td:nth-child(4)::before {
+    content: var(--vlabel-4);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    flex-shrink: 0;
+  }
+  .vault-table tbody td:nth-child(5)::before {
+    content: var(--vlabel-5);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    flex-shrink: 0;
+  }
+  .vault-table tbody td:nth-child(6)::before {
+    content: var(--vlabel-6);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    flex-shrink: 0;
+  }
+}
+
+/* ==================== Create Text File Radio ==================== */
+.ext-fieldset {
+  border: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.ext-fieldset legend {
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-block-end: 0.5rem;
+}
+
+.ext-radio-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.ext-radio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-page);
+  cursor: pointer;
+}
+
+.ext-radio-card.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-surface));
+}
+
+.ext-radio-card input {
+  margin-block-start: 0.2rem;
+}
+
+.ext-radio-card span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.ext-radio-card strong {
+  font-size: 0.84rem;
+}
+
+.ext-radio-card small {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* ==================== Text & Markdown Live Editor Modal ==================== */
+dialog.dialog-editor {
+  width: min(96vw, 1180px);
+  height: min(92dvh, 840px);
+  max-height: 92dvh;
+  overflow: hidden;
+}
+
+dialog.dialog-editor[open] {
+  display: flex;
+}
+
+.editor-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.editor-header {
+  padding: 0.85rem 1.25rem;
+  border-block-end: 1px solid var(--border);
+  background: var(--bg-page);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.editor-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.editor-title-text {
+  min-width: 0;
+}
+
+.editor-title-text h2 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-status-line {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.status-dirty {
+  color: var(--tone-archive);
+  font-weight: 600;
+}
+
+.status-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--success);
+  font-weight: 500;
+}
+
+.editor-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.seg-btn-labeled {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 30px;
+  padding: 0 0.65rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.seg-btn-labeled:hover {
+  color: var(--text-primary);
+}
+
+.seg-btn-labeled.is-active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+}
+
+.editor-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  overflow: hidden;
+}
+
+.editor-body.mode-split {
+  grid-template-columns: 1fr 1fr;
+}
+
+.editor-pane {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+.editor-body.mode-split .editor-pane-input {
+  border-inline-end: 1px solid var(--border);
+}
+
+.editor-textarea {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  border: 0;
+  resize: none;
+  padding: 1.25rem 1.5rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  outline: none;
+}
+
+.editor-pane-preview {
+  padding: 1.5rem 2rem;
+  background: var(--bg-surface);
+}
+
+.plain-text-preview {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+
+.editor-loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--text-muted);
+}
+
+/* Rendered Markdown Typography */
+.markdown-prose {
+  max-width: 74ch;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.markdown-prose > *:first-child {
+  margin-block-start: 0;
+}
+
+.markdown-prose h1,
+.markdown-prose h2,
+.markdown-prose h3,
+.markdown-prose h4 {
+  margin: 1.5em 0 0.55em;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+}
+
+.markdown-prose h1 {
+  font-size: 1.6rem;
+  padding-block-end: 0.35em;
+  border-block-end: 1px solid var(--border);
+}
+
+.markdown-prose h2 {
+  font-size: 1.3rem;
+}
+
+.markdown-prose h3 {
+  font-size: 1.08rem;
+}
+
+.markdown-prose p,
+.markdown-prose ul,
+.markdown-prose ol,
+.markdown-prose blockquote,
+.markdown-prose pre,
+.markdown-prose table {
+  margin: 0 0 1rem;
+}
+
+.markdown-prose ul,
+.markdown-prose ol {
+  padding-inline-start: 1.5rem;
+}
+
+.markdown-prose li {
+  margin-block-end: 0.3rem;
+}
+
+.markdown-prose a {
+  color: var(--accent);
+}
+
+.markdown-prose code {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.86em;
+  padding: 0.14em 0.38em;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+}
+
+.markdown-prose pre {
+  padding: 0.95rem 1.1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-page);
+  overflow-x: auto;
+}
+
+.markdown-prose pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 0.85rem;
+}
+
+.markdown-prose blockquote {
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-inline-start: 3px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.markdown-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.markdown-prose th,
+.markdown-prose td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: start;
+}
+
+.markdown-prose th {
+  background: var(--bg-page);
+  font-weight: 600;
+}
+
+.markdown-prose hr {
+  border: 0;
+  border-block-start: 1px solid var(--border);
+  margin: 1.5rem 0;
+}
+
+.markdown-prose img {
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.editor-footer {
+  padding: 0.75rem 1.25rem;
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-page);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.editor-footer-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.shortcut-hint {
+  padding: 0.12rem 0.45rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.editor-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.dirty-warning {
+  font-size: 0.8rem;
+  color: var(--danger);
+  font-weight: 500;
+}
+
+@media (max-width: 920px) {
+  .seg-split-only {
+    display: none;
+  }
+
+  .editor-body.mode-split {
+    grid-template-columns: 1fr;
+  }
+
+  .vault-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .editor-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .editor-footer-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .dirty-warning {
+    width: 100%;
+    text-align: end;
   }
 }

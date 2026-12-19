@@ -199,3 +199,68 @@ export async function verifyJwt(token: string, secret: string): Promise<JwtPaylo
     return null;
   }
 }
+
+async function importAesKey(keySecret: string, usage: 'encrypt' | 'decrypt'): Promise<CryptoKey> {
+  const hexBytes = keySecret.length === 64 ? fromHex(keySecret) : null;
+  const rawKey = hexBytes
+    ? hexBytes
+    : new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(keySecret)));
+
+  return crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, [usage]);
+}
+
+interface EncryptedEnvelope {
+  v: 1;
+  alg: 'AES-256-GCM';
+  iv: string;
+  ct: string;
+}
+
+export async function encryptAesGcm(plaintext: string, keySecret: string): Promise<string> {
+  if (!keySecret || keySecret.length < 16) {
+    throw new Error('VAULT_ENCRYPTION_KEY không hợp lệ.');
+  }
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  const key = await importAesKey(keySecret, 'encrypt');
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    encoder.encode(plaintext)
+  );
+
+  const envelope: EncryptedEnvelope = {
+    v: 1,
+    alg: 'AES-256-GCM',
+    iv: toBase64Url(iv),
+    ct: toBase64Url(new Uint8Array(encrypted)),
+  };
+  return JSON.stringify(envelope);
+}
+
+export async function decryptAesGcm(serialized: string, keySecret: string): Promise<string> {
+  if (!keySecret || keySecret.length < 16) {
+    throw new Error('VAULT_ENCRYPTION_KEY không hợp lệ.');
+  }
+
+  let parsed: Partial<EncryptedEnvelope>;
+  try {
+    parsed = JSON.parse(serialized) as Partial<EncryptedEnvelope>;
+  } catch {
+    throw new Error('Định dạng dữ liệu mã hóa không hợp lệ.');
+  }
+
+  if (parsed.v !== 1 || parsed.alg !== 'AES-256-GCM' || !parsed.iv || !parsed.ct) {
+    throw new Error('Phiên bản hoặc cấu trúc file mã hóa không được hỗ trợ.');
+  }
+
+  const iv = fromBase64Url(parsed.iv);
+  const ct = fromBase64Url(parsed.ct);
+  if (!iv || iv.length !== 12 || !ct) {
+    throw new Error('IV hoặc ciphertext bị hỏng.');
+  }
+
+  const key = await importAesKey(keySecret, 'decrypt');
+  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+  return decoder.decode(decrypted);
+}

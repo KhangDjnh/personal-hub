@@ -4,6 +4,7 @@ import type {
   QuotaInfo,
   SortDirection,
   SortField,
+  TextFileContentResponse,
   UploadSessionResponse,
 } from '../../../shared/types.ts';
 
@@ -44,7 +45,11 @@ export interface StorageProvider {
   createFolder(name: string, parentId?: string): Promise<FileItem>;
   createUploadSession(options: CreateUploadSessionOptions): Promise<UploadSessionResponse>;
   downloadFile(fileId: string, options: DownloadFileOptions): Promise<Response>;
+  getTextContent(fileId: string): Promise<TextFileContentResponse>;
+  updateTextContent(fileId: string, content: string): Promise<FileItem>;
+  createTextFile(name: string, content: string, parentId?: string): Promise<FileItem>;
   renameFile(fileId: string, newName: string): Promise<FileItem>;
   deleteFile(fileId: string): Promise<void>;
+  readVaultFile(): Promise<string | null>;
+  writeVaultFile(encryptedPayload: string): Promise<void>;
 }
-

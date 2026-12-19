@@ -2,16 +2,20 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import {
   ChevronRight,
   FileArchive,
+  FilePlus2,
   FileText,
   Film,
   Folder,
+  FolderOpen,
   FolderPlus,
   HardDrive,
   Image,
+  KeyRound,
   Layers,
   LayoutGrid,
   LayoutList,
   LogOut,
+  Plus,
   RefreshCw,
   Search,
   UploadCloud,
@@ -28,6 +32,7 @@ import type {
 import {
   ApiError,
   createFolder,
+  createTextFile,
   deleteFile,
   getQuota,
   listFiles,
@@ -35,15 +40,18 @@ import {
   renameFile,
   uploadFileDirectToDrive,
 } from '../api/client.ts';
-import { getFileTypeMeta, type FileCategory } from '../utils/format.ts';
+import { getFileTypeMeta, isEditableTextFile, type FileCategory } from '../utils/format.ts';
 import {
+  CreateTextFileDialog,
   DeleteConfirmDialog,
   FolderDialog,
   PreviewDialog,
   RenameDialog,
 } from './Dialogs.tsx';
 import { FileTable, type ViewMode } from './FileTable.tsx';
+import { PasswordVault } from './PasswordVault.tsx';
 import { QuotaBar } from './QuotaBar.tsx';
+import { TextEditorDialog } from './TextEditorDialog.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { UploadQueue, type UploadTask } from './UploadDropzone.tsx';
 
@@ -51,6 +59,8 @@ interface HubDashboardProps {
   user: AuthUser;
   onUnauthorized: () => void;
 }
+
+type ActiveSection = 'files' | 'vault';
 
 const VIEW_MODE_KEY = 'hub-view-mode';
 
@@ -80,6 +90,9 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
   const fileInputId = useId();
   const dragCounterRef = useRef(0);
 
+  const [section, setSection] = useState<ActiveSection>('files');
+  const [vaultAddTrigger, setVaultAddTrigger] = useState(0);
+
   const [folderId, setFolderId] = useState<string | undefined>(undefined);
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
@@ -100,9 +113,14 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
 
   const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
+  const [createTextModalOpen, setCreateTextModalOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<FileItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FileItem | null>(null);
   const [previewTarget, setPreviewTarget] = useState<FileItem | null>(null);
+  const [editorTarget, setEditorTarget] = useState<{
+    file: FileItem;
+    initialMode?: 'preview' | 'split' | 'edit';
+  } | null>(null);
 
   const handleApiError = useCallback(
     (err: unknown, fallback: string) => {
@@ -233,6 +251,8 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
   );
 
   useEffect(() => {
+    if (section !== 'files') return;
+
     const hasFiles = (e: DragEvent) =>
       Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
@@ -276,7 +296,7 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [handleSelectFiles]);
+  }, [handleSelectFiles, section]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<FileCategory, number> = {
@@ -310,6 +330,15 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
     if (parts.length === 0) return 'Trống';
     return parts.join(', ');
   }, [visibleFiles]);
+
+  const handleOpenPreviewOrEditor = (file: FileItem) => {
+    if (isEditableTextFile(file)) {
+      const isMd = /\.(md|markdown)$/i.test(file.name);
+      setEditorTarget({ file, initialMode: isMd ? 'preview' : 'edit' });
+    } else {
+      setPreviewTarget(file);
+    }
+  };
 
   const handleCancelUpload = (taskId: string) => {
     const target = uploadTasks.find((t) => t.id === taskId);
@@ -375,46 +404,95 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
           </div>
         </div>
 
-        <div className="sidebar-primary-actions">
-          <button type="button" className="btn btn-primary btn-block" onClick={triggerFilePicker}>
-            <UploadCloud size={17} aria-hidden="true" />
-            Tải file lên
+        <nav className="workspace-nav" aria-label="Không gian làm việc">
+          <button
+            type="button"
+            className={`workspace-nav-btn${section === 'files' ? ' is-active' : ''}`}
+            aria-current={section === 'files' ? 'page' : undefined}
+            onClick={() => setSection('files')}
+          >
+            <FolderOpen size={15} aria-hidden="true" />
+            <span>Tệp tin</span>
           </button>
           <button
             type="button"
-            className="btn btn-block"
-            onClick={() => setFolderModalOpen(true)}
+            className={`workspace-nav-btn${section === 'vault' ? ' is-active' : ''}`}
+            aria-current={section === 'vault' ? 'page' : undefined}
+            onClick={() => setSection('vault')}
           >
-            <FolderPlus size={16} aria-hidden="true" />
-            Thư mục mới
+            <KeyRound size={15} aria-hidden="true" />
+            <span>Mật khẩu</span>
           </button>
-        </div>
-
-        <nav className="sidebar-nav" aria-label="Lọc theo loại tệp">
-          <span className="sidebar-section-label">Phân loại</span>
-          <ul className="filter-list">
-            {FILTER_ITEMS.map(({ id, label, icon: Icon }) => {
-              const count = categoryCounts[id];
-              const active = activeCategory === id;
-              return (
-                <li key={id}>
-                  <button
-                    type="button"
-                    className={`filter-item${active ? ' is-active' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => setActiveCategory(id)}
-                  >
-                    <span className="filter-item-left">
-                      <Icon size={16} aria-hidden="true" />
-                      <span>{label}</span>
-                    </span>
-                    <span className="filter-count tabular-nums">{count}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
         </nav>
+
+        {section === 'files' ? (
+          <>
+            <div className="sidebar-primary-actions">
+              <button type="button" className="btn btn-primary btn-block" onClick={triggerFilePicker}>
+                <UploadCloud size={17} aria-hidden="true" />
+                Tải file lên
+              </button>
+              <div className="sidebar-secondary-pair">
+                <button
+                  type="button"
+                  className="btn btn-block"
+                  onClick={() => setCreateTextModalOpen(true)}
+                >
+                  <FilePlus2 size={15} aria-hidden="true" />
+                  Tệp mới
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-block"
+                  onClick={() => setFolderModalOpen(true)}
+                >
+                  <FolderPlus size={15} aria-hidden="true" />
+                  Thư mục
+                </button>
+              </div>
+            </div>
+
+            <nav className="sidebar-nav" aria-label="Lọc theo loại tệp">
+              <span className="sidebar-section-label">Phân loại</span>
+              <ul className="filter-list">
+                {FILTER_ITEMS.map(({ id, label, icon: Icon }) => {
+                  const count = categoryCounts[id];
+                  const active = activeCategory === id;
+                  return (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        className={`filter-item${active ? ' is-active' : ''}`}
+                        aria-pressed={active}
+                        onClick={() => setActiveCategory(id)}
+                      >
+                        <span className="filter-item-left">
+                          <Icon size={16} aria-hidden="true" />
+                          <span>{label}</span>
+                        </span>
+                        <span className="filter-count tabular-nums">{count}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          </>
+        ) : (
+          <div className="sidebar-primary-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={() => setVaultAddTrigger((n) => n + 1)}
+            >
+              <Plus size={17} aria-hidden="true" />
+              Thêm mật khẩu mới
+            </button>
+            <p className="vault-sidebar-note">
+              Dữ liệu được mã hóa AES-256-GCM phía server và lưu an toàn dưới dạng tệp ẩn trên Google Drive của bạn.
+            </p>
+          </div>
+        )}
 
         <div className="sidebar-footer">
           <QuotaBar quota={quota} />
@@ -429,204 +507,220 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
       </aside>
 
       <main className="workspace">
-        <header className="workspace-topbar">
-          <div className="workspace-heading">
-            <nav aria-label="Đường dẫn thư mục" className="breadcrumbs">
-              {breadcrumbs.length === 0 ? (
-                <span className="crumb-current" aria-current="page">
-                  Thư mục gốc
-                </span>
-              ) : (
-                breadcrumbs.map((crumb, idx) => {
-                  const isLast = idx === breadcrumbs.length - 1;
-                  return (
-                    <span key={crumb.id} className="crumb-segment">
-                      {idx > 0 && (
-                        <ChevronRight size={15} aria-hidden="true" className="crumb-sep" />
-                      )}
-                      {isLast ? (
-                        <span className="crumb-current" aria-current="page">
-                          {crumb.name}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="crumb-btn"
-                          onClick={() => handleNavigateFolder(idx === 0 ? undefined : crumb.id)}
-                        >
-                          {crumb.name}
-                        </button>
-                      )}
+        {section === 'vault' ? (
+          <PasswordVault
+            onUnauthorized={onUnauthorized}
+            externalAddTrigger={vaultAddTrigger}
+          />
+        ) : (
+          <>
+            <header className="workspace-topbar">
+              <div className="workspace-heading">
+                <nav aria-label="Đường dẫn thư mục" className="breadcrumbs">
+                  {breadcrumbs.length === 0 ? (
+                    <span className="crumb-current" aria-current="page">
+                      Thư mục gốc
                     </span>
-                  );
-                })
-              )}
-            </nav>
-            <span className="workspace-summary tabular-nums">
-              {loading && files.length === 0 ? 'Đang tải...' : summaryText}
-              {activeQuery ? ` cho "${activeQuery}"` : ''}
-            </span>
-          </div>
+                  ) : (
+                    breadcrumbs.map((crumb, idx) => {
+                      const isLast = idx === breadcrumbs.length - 1;
+                      return (
+                        <span key={crumb.id} className="crumb-segment">
+                          {idx > 0 && (
+                            <ChevronRight size={15} aria-hidden="true" className="crumb-sep" />
+                          )}
+                          {isLast ? (
+                            <span className="crumb-current" aria-current="page">
+                              {crumb.name}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="crumb-btn"
+                              onClick={() =>
+                                handleNavigateFolder(idx === 0 ? undefined : crumb.id)
+                              }
+                            >
+                              {crumb.name}
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })
+                  )}
+                </nav>
+                <span className="workspace-summary tabular-nums">
+                  {loading && files.length === 0 ? 'Đang tải...' : summaryText}
+                  {activeQuery ? ` cho "${activeQuery}"` : ''}
+                </span>
+              </div>
 
-          <div className="toolbar-controls">
-            <search>
-              <form className="search-box" onSubmit={handleSearchSubmit}>
-                <Search size={15} aria-hidden="true" className="search-box-icon" />
-                <label htmlFor="hub-search-input" className="visually-hidden">
-                  Tìm kiếm file theo tên
+              <div className="toolbar-controls">
+                <search>
+                  <form className="search-box" onSubmit={handleSearchSubmit}>
+                    <Search size={15} aria-hidden="true" className="search-box-icon" />
+                    <label htmlFor="hub-search-input" className="visually-hidden">
+                      Tìm kiếm file theo tên
+                    </label>
+                    <input
+                      id="hub-search-input"
+                      type="search"
+                      className="search-box-input"
+                      placeholder="Tìm tên tệp..."
+                      value={searchInput}
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="search"
+                      onChange={(e) => {
+                        setSearchInput(e.target.value);
+                        if (!e.target.value && activeQuery) {
+                          setActiveQuery('');
+                        }
+                      }}
+                    />
+                    {searchInput && (
+                      <button
+                        type="button"
+                        className="search-clear"
+                        aria-label="Xóa từ khóa tìm kiếm"
+                        onClick={() => {
+                          setSearchInput('');
+                          setActiveQuery('');
+                        }}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </form>
+                </search>
+
+                <label htmlFor="hub-sort-select" className="visually-hidden">
+                  Sắp xếp theo
                 </label>
-                <input
-                  id="hub-search-input"
-                  type="search"
-                  className="search-box-input"
-                  placeholder="Tìm tên tệp..."
-                  value={searchInput}
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  enterKeyHint="search"
+                <select
+                  id="hub-sort-select"
+                  className="sort-select"
+                  value={`${sort}:${order}`}
                   onChange={(e) => {
-                    setSearchInput(e.target.value);
-                    if (!e.target.value && activeQuery) {
-                      setActiveQuery('');
-                    }
+                    const [nextSort, nextOrder] = e.target.value.split(':') as [
+                      SortField,
+                      SortDirection,
+                    ];
+                    setSort(nextSort);
+                    setOrder(nextOrder);
                   }}
-                />
-                {searchInput && (
+                >
+                  <option value="modifiedTime:desc">Mới cập nhật</option>
+                  <option value="modifiedTime:asc">Cũ nhất</option>
+                  <option value="name:asc">Tên A → Z</option>
+                  <option value="name:desc">Tên Z → A</option>
+                  <option value="size:desc">Dung lượng giảm dần</option>
+                </select>
+
+                <div className="segmented-control" role="group" aria-label="Chế độ hiển thị">
                   <button
                     type="button"
-                    className="search-clear"
-                    aria-label="Xóa từ khóa tìm kiếm"
-                    onClick={() => {
-                      setSearchInput('');
-                      setActiveQuery('');
-                    }}
+                    className={`seg-btn${viewMode === 'list' ? ' is-active' : ''}`}
+                    aria-pressed={viewMode === 'list'}
+                    aria-label="Hiển thị dạng danh sách"
+                    title="Danh sách"
+                    onClick={() => handleViewModeChange('list')}
                   >
-                    <X size={14} aria-hidden="true" />
+                    <LayoutList size={16} aria-hidden="true" />
                   </button>
-                )}
-              </form>
-            </search>
+                  <button
+                    type="button"
+                    className={`seg-btn${viewMode === 'grid' ? ' is-active' : ''}`}
+                    aria-pressed={viewMode === 'grid'}
+                    aria-label="Hiển thị dạng lưới"
+                    title="Lưới"
+                    onClick={() => handleViewModeChange('grid')}
+                  >
+                    <LayoutGrid size={16} aria-hidden="true" />
+                  </button>
+                </div>
 
-            <label htmlFor="hub-sort-select" className="visually-hidden">
-              Sắp xếp theo
-            </label>
-            <select
-              id="hub-sort-select"
-              className="sort-select"
-              value={`${sort}:${order}`}
-              onChange={(e) => {
-                const [nextSort, nextOrder] = e.target.value.split(':') as [
-                  SortField,
-                  SortDirection,
-                ];
-                setSort(nextSort);
-                setOrder(nextOrder);
-              }}
-            >
-              <option value="modifiedTime:desc">Mới cập nhật</option>
-              <option value="modifiedTime:asc">Cũ nhất</option>
-              <option value="name:asc">Tên A → Z</option>
-              <option value="name:desc">Tên Z → A</option>
-              <option value="size:desc">Dung lượng giảm dần</option>
-            </select>
+                <button
+                  type="button"
+                  className="btn btn-icon"
+                  aria-label="Làm mới danh sách"
+                  title="Làm mới"
+                  onClick={() => loadDirectory()}
+                  disabled={loading}
+                >
+                  <RefreshCw
+                    size={16}
+                    aria-hidden="true"
+                    className={loading ? 'spin' : undefined}
+                  />
+                </button>
+              </div>
+            </header>
 
-            <div className="segmented-control" role="group" aria-label="Chế độ hiển thị">
-              <button
-                type="button"
-                className={`seg-btn${viewMode === 'list' ? ' is-active' : ''}`}
-                aria-pressed={viewMode === 'list'}
-                aria-label="Hiển thị dạng danh sách"
-                title="Danh sách"
-                onClick={() => handleViewModeChange('list')}
-              >
-                <LayoutList size={16} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className={`seg-btn${viewMode === 'grid' ? ' is-active' : ''}`}
-                aria-pressed={viewMode === 'grid'}
-                aria-label="Hiển thị dạng lưới"
-                title="Lưới"
-                onClick={() => handleViewModeChange('grid')}
-              >
-                <LayoutGrid size={16} aria-hidden="true" />
-              </button>
+            <div className="workspace-body">
+              <div role="status" aria-live="polite" className="visually-hidden">
+                {statusMsg}
+              </div>
+
+              {errorMsg && (
+                <div role="alert" className="alert-error">
+                  {errorMsg}
+                </div>
+              )}
+
+              <UploadQueue
+                tasks={uploadTasks}
+                onCancelTask={handleCancelUpload}
+                onClearFinished={() =>
+                  setUploadTasks((prev) =>
+                    prev.filter((t) => t.status === 'preparing' || t.status === 'uploading')
+                  )
+                }
+              />
+
+              <FileTable
+                files={visibleFiles}
+                loading={loading}
+                viewMode={viewMode}
+                isFiltered={activeCategory !== 'all' || Boolean(activeQuery)}
+                onResetFilter={() => {
+                  setActiveCategory('all');
+                  setSearchInput('');
+                  setActiveQuery('');
+                }}
+                onTriggerUpload={triggerFilePicker}
+                onTriggerCreateFolder={() => setFolderModalOpen(true)}
+                onOpenFolder={(folder) => handleNavigateFolder(folder.id)}
+                onPreview={handleOpenPreviewOrEditor}
+                onRename={(file) => setRenameTarget(file)}
+                onDelete={(file) => setDeleteTarget(file)}
+              />
+
+              {nextPageToken && (
+                <div className="load-more-wrap">
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={loading}
+                    onClick={() => loadDirectory({ appendPageToken: nextPageToken })}
+                  >
+                    {loading ? 'Đang tải...' : 'Tải thêm tệp'}
+                  </button>
+                </div>
+              )}
+
+              <p className="drop-hint">
+                Mẹo: Kéo thả tệp trực tiếp vào cửa sổ trình duyệt để đẩy thẳng lên{' '}
+                <strong>{currentFolderName}</strong>. Bấm vào tệp <strong>.md</strong> hoặc{' '}
+                <strong>.txt</strong> để xem trước và chỉnh sửa trực tuyến.
+              </p>
             </div>
-
-            <button
-              type="button"
-              className="btn btn-icon"
-              aria-label="Làm mới danh sách"
-              title="Làm mới"
-              onClick={() => loadDirectory()}
-              disabled={loading}
-            >
-              <RefreshCw size={16} aria-hidden="true" className={loading ? 'spin' : undefined} />
-            </button>
-          </div>
-        </header>
-
-        <div className="workspace-body">
-          <div role="status" aria-live="polite" className="visually-hidden">
-            {statusMsg}
-          </div>
-
-          {errorMsg && (
-            <div role="alert" className="alert-error">
-              {errorMsg}
-            </div>
-          )}
-
-          <UploadQueue
-            tasks={uploadTasks}
-            onCancelTask={handleCancelUpload}
-            onClearFinished={() =>
-              setUploadTasks((prev) =>
-                prev.filter((t) => t.status === 'preparing' || t.status === 'uploading')
-              )
-            }
-          />
-
-          <FileTable
-            files={visibleFiles}
-            loading={loading}
-            viewMode={viewMode}
-            isFiltered={activeCategory !== 'all' || Boolean(activeQuery)}
-            onResetFilter={() => {
-              setActiveCategory('all');
-              setSearchInput('');
-              setActiveQuery('');
-            }}
-            onTriggerUpload={triggerFilePicker}
-            onTriggerCreateFolder={() => setFolderModalOpen(true)}
-            onOpenFolder={(folder) => handleNavigateFolder(folder.id)}
-            onPreview={(file) => setPreviewTarget(file)}
-            onRename={(file) => setRenameTarget(file)}
-            onDelete={(file) => setDeleteTarget(file)}
-          />
-
-          {nextPageToken && (
-            <div className="load-more-wrap">
-              <button
-                type="button"
-                className="btn"
-                disabled={loading}
-                onClick={() => loadDirectory({ appendPageToken: nextPageToken })}
-              >
-                {loading ? 'Đang tải...' : 'Tải thêm tệp'}
-              </button>
-            </div>
-          )}
-
-          <p className="drop-hint">
-            Mẹo: Kéo thả tệp trực tiếp vào cửa sổ trình duyệt để đẩy thẳng lên{' '}
-            <strong>{currentFolderName}</strong> trên Google Drive (không giới hạn 4.5 MB).
-          </p>
-        </div>
+          </>
+        )}
       </main>
 
-      {isWindowDragging && (
+      {isWindowDragging && section === 'files' && (
         <div className="drag-overlay" aria-live="polite">
           <div className="drag-overlay-box">
             <UploadCloud size={36} aria-hidden="true" />
@@ -643,6 +737,19 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
           await createFolder(name, folderId);
           setStatusMsg(`Đã tạo thư mục ${name}`);
           await loadDirectory();
+        }}
+      />
+
+      <CreateTextFileDialog
+        open={createTextModalOpen}
+        onClose={() => setCreateTextModalOpen(false)}
+        onCreate={async (fileName) => {
+          const isMd = /\.md$/i.test(fileName);
+          const initialContent = isMd ? `# ${fileName.replace(/\.md$/i, '')}\n\n` : '';
+          const created = await createTextFile(fileName, initialContent, folderId);
+          setStatusMsg(`Đã tạo tệp ${created.name}`);
+          await loadDirectory();
+          setEditorTarget({ file: created, initialMode: isMd ? 'split' : 'edit' });
         }}
       />
 
@@ -668,6 +775,17 @@ export function HubDashboard({ user, onUnauthorized }: HubDashboardProps) {
       />
 
       <PreviewDialog item={previewTarget} onClose={() => setPreviewTarget(null)} />
+
+      <TextEditorDialog
+        file={editorTarget?.file ?? null}
+        initialMode={editorTarget?.initialMode}
+        onClose={() => setEditorTarget(null)}
+        onSaved={(updated) => {
+          setFiles((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+          setStatusMsg(`Đã lưu ${updated.name}`);
+          refreshQuota();
+        }}
+      />
     </div>
   );
 }
